@@ -9,8 +9,12 @@ import org.springframework.web.server.ResponseStatusException;
 
 import ro.iuliab.voluntari.dto.RegisterRequest;
 import ro.iuliab.voluntari.dto.UserResponse;
+import ro.iuliab.voluntari.dto.LoginRequest;
+import ro.iuliab.voluntari.dto.LoginResponse;
+
 import ro.iuliab.voluntari.model.User;
 import ro.iuliab.voluntari.model.enums.UserRole;
+
 import ro.iuliab.voluntari.repository.UserRepository;
 
 import java.util.Locale;
@@ -20,11 +24,13 @@ public class UserService {
 
     private final UserRepository userRepository;
     private final PasswordEncoder passwordEncoder;
+    private final JwtService jwtService;
 
     public UserService(UserRepository userRepository,
-                       PasswordEncoder passwordEncoder) {
+                       PasswordEncoder passwordEncoder, JwtService jwtService) {
         this.userRepository = userRepository;
         this.passwordEncoder = passwordEncoder;
+        this.jwtService = jwtService;
     }
 
     @Transactional
@@ -63,6 +69,40 @@ public class UserService {
                 savedUser.getEmail(),
                 savedUser.getRole(),
                 savedUser.getCreatedAt()
+        );
+    }
+
+    @Transactional(readOnly = true)
+    public LoginResponse loginUser(LoginRequest request) {
+
+        String email = request.getEmail()
+                .trim()
+                .toLowerCase(Locale.ROOT);
+
+        User user = userRepository.findByEmail(email)
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.UNAUTHORIZED,
+                        "Invalid email or password."
+                ));
+
+        boolean passwordMatches = passwordEncoder.matches(
+                request.getPassword(),
+                user.getPasswordHash()
+        );
+
+        if (!passwordMatches) {
+            throw new ResponseStatusException(
+                    HttpStatus.UNAUTHORIZED,
+                    "Invalid email or password."
+            );
+        }
+        String token = jwtService.generateToken(user);
+
+        return new LoginResponse(
+                user.getId(),
+                user.getEmail(),
+                user.getRole(),
+                token
         );
     }
 }
